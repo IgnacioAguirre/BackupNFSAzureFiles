@@ -1,0 +1,58 @@
+#cloud-config
+# Cloud-init for the Hybrid Runbook Worker VM
+# - Installs NFS client and mounts Azure Files NFS shares
+# - Creates local backup directory
+# - Installs PowerShell 7 (required for Hybrid Worker)
+
+package_update: true
+package_upgrade: true
+
+packages:
+  - nfs-common
+  - rsync
+  - jq
+
+# Install PowerShell 7
+runcmd:
+  # Install PowerShell 7
+  - |
+    wget -q "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb" -O /tmp/packages-microsoft-prod.deb
+    dpkg -i /tmp/packages-microsoft-prod.deb
+    rm /tmp/packages-microsoft-prod.deb
+    apt-get update
+    apt-get install -y powershell
+
+  # Create mount points for NFS shares
+%{ for share in nfs_share_names ~}
+  - mkdir -p /mnt/nfs/${share}
+%{ endfor ~}
+
+  # Create local backup destination
+  - mkdir -p /mnt/backup
+%{ for share in nfs_share_names ~}
+  - mkdir -p /mnt/backup/${share}
+%{ endfor ~}
+
+  # Mount NFS shares
+%{ for share in nfs_share_names ~}
+  - mount -t nfs ${storage_account_name}.file.core.windows.net:/${storage_account_name}/${share} /mnt/nfs/${share} -o vers=4,minorversion=1,sec=sys,nconnect=4
+%{ endfor ~}
+
+  # Create sample data in each NFS share (for demo purposes)
+%{ for share in nfs_share_names ~}
+  - |
+    echo "SAP config data for ${share} - created $(date)" > /mnt/nfs/${share}/sap-config.txt
+    dd if=/dev/urandom of=/mnt/nfs/${share}/sap-data.bin bs=1M count=10 2>/dev/null
+    echo "Sample data created in ${share}"
+%{ endfor ~}
+
+# Persist NFS mounts in fstab
+write_files:
+%{ for share in nfs_share_names ~}
+  - path: /etc/fstab
+    append: true
+    content: |
+      ${storage_account_name}.file.core.windows.net:/${storage_account_name}/${share}  /mnt/nfs/${share}  nfs  vers=4,minorversion=1,sec=sys,nconnect=4  0  0
+%{ endfor ~}
+
+final_message: "Cloud-init completed. NFS shares mounted and ready for Hybrid Runbook Worker."

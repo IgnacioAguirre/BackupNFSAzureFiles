@@ -1,0 +1,19 @@
+# Terraform state (contains sensitive infrastructure details)
+*.tfstate
+*.tfstate.*
+
+# Variables file (contains secrets/personal values)
+terraform.tfvars
+
+# Terraform working directories
+.terraform/
+.terraform.lock.hcl
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Misc
+destroy-status.txt
